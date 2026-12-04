@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const { createClient } = require('@supabase/supabase-js');
-const { v4: uuidv4 } = require('uuid');
+const crypto = require('crypto');
 const QRCode = require('qrcode');
 
 const Event = require('../models/Event');
@@ -159,7 +159,7 @@ router.post('/confirm-transfer/:orderId', (req, res, next) => {
 
       const ticketsToCreate = [];
       for (let i = 0; i < order.qty; i++) {
-        const ticketCode = `GATE-${uuidv4().split('-')[0].toUpperCase()}-${Date.now().toString().slice(-4)}`;
+        const ticketCode = `GATE-${crypto.randomUUID().split('-')[0].toUpperCase()}-${Date.now().toString().slice(-4)}`;
         const qrCodeBase64 = await QRCode.toDataURL(ticketCode, { width: 400, margin: 2 });
 
         ticketsToCreate.push({
