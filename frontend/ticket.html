@@ -18,10 +18,11 @@
 
   <script>
     const API_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-  ? 'http://localhost:5000/api'
-  : 'https://eventtemankonser-backend.vercel.app/api'; // Ganti setelah backend online
+      ? 'http://localhost:5000/api'
+      : 'https://eventtemankonser-backend.vercel.app/api';
+
     const urlParams = new URLSearchParams(window.location.search);
-const orderId = urlParams.get('order_id') || localStorage.getItem('active_order_id');
+    const orderId = urlParams.get('order_id') || localStorage.getItem('active_order_id');
 
     async function fetchTickets() {
       if (!orderId) {
@@ -32,6 +33,11 @@ const orderId = urlParams.get('order_id') || localStorage.getItem('active_order_
       try {
         const res = await fetch(`${API_URL}/public/tickets/${orderId}`);
         const data = await res.json();
+
+        if (!res.ok) {
+          document.getElementById('statusBox').innerHTML = `<span class="text-rose-400 font-bold">${data.message || 'Pesanan tidak ditemukan.'}</span>`;
+          return;
+        }
 
         if (data.status === 'PAID') {
           document.getElementById('statusBox').innerHTML = `
@@ -64,12 +70,25 @@ const orderId = urlParams.get('order_id') || localStorage.getItem('active_order_
               </div>
             </div>
           `).join('');
+        } else if (data.status === 'PENDING_REVIEW') {
+          document.getElementById('statusBox').innerHTML = `
+            <div class="text-amber-400 font-extrabold text-base">⏳ Bukti Transfer Sedang Diverifikasi</div>
+            <p class="text-xs text-slate-300 mt-2 leading-relaxed">
+              Bukti pembayaran untuk <span class="font-mono font-bold text-white">${orderId}</span> sudah diterima dan sedang dicek panitia. Halaman ini otomatis menampilkan barcode begitu di-ACC.
+            </p>
+            <button onclick="fetchTickets()" class="mt-4 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold px-4 py-2 rounded-xl transition">
+              🔄 Cek Status Sekarang
+            </button>
+          `;
+          setTimeout(fetchTickets, 4000);
         } else if (data.status === 'PENDING') {
           document.getElementById('statusBox').innerHTML = `
-            <div class="text-amber-400 font-bold">⏳ Menunggu Konfirmasi Pembayaran...</div>
-            <p class="text-xs text-slate-400 mt-1">Halaman ini akan otomatis menampilkan barcode begitu pembayaran diterima.</p>
+            <div class="text-amber-400 font-bold">⏳ Menunggu Unggah Bukti Transfer</div>
+            <p class="text-xs text-slate-400 mt-1">Silakan selesaikan pembayaran dan unggah bukti transfer terlebih dahulu.</p>
+            <a href="checkout.html?order_id=${orderId}" class="inline-block mt-4 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-xl transition">
+              Ke Halaman Pembayaran
+            </a>
           `;
-          setTimeout(fetchTickets, 3000);
         } else {
           document.getElementById('statusBox').innerHTML = `<span class="text-rose-400 font-bold">❌ Pembayaran dibatalkan atau kadaluarsa.</span>`;
         }

@@ -75,10 +75,13 @@ async function verifyReceiptOCR(imageBuffer, expectedAmount) {
   const ocrTask = (async () => {
     try {
       const Tesseract = require('tesseract.js');
-      const res1 = await Tesseract.recognize(imageBuffer, 'eng', {
-        cachePath: '/tmp',
-        logger: () => {}
-      });
+// Di dalam Tesseract.recognize:
+const res1 = await Tesseract.recognize(imageBuffer, 'eng', {
+  langPath: path.join(__dirname, '..'),
+  cachePath: '/tmp',
+  gzip: false,
+  logger: () => {}
+});
       return checkReceiptText(res1.data.text, expectedAmount);
     } catch (err) {
       console.error('OCR Serverless Fallback:', err.message);
