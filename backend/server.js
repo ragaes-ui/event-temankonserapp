@@ -19,7 +19,6 @@ async function cleanupExpiredPaymentProofs() {
   try {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
-    // Cari transaksi yang sudah dibayar > 30 hari lalu dan masih punya file di Supabase
     const expiredOrders = await Order.find({
       paidAt: { $lte: thirtyDaysAgo },
       paymentProofPath: { $ne: null }
@@ -29,7 +28,6 @@ async function cleanupExpiredPaymentProofs() {
 
     const filesToDelete = expiredOrders.map(o => o.paymentProofPath);
 
-    // Hapus file secara massal dari bucket Supabase
     const { error } = await supabase.storage
       .from(process.env.SUPABASE_BUCKET)
       .remove(filesToDelete);
@@ -39,7 +37,6 @@ async function cleanupExpiredPaymentProofs() {
       return;
     }
 
-    // Kosongkan URL & path di MongoDB (riwayat transaksi & tiket tetap aman)
     await Order.updateMany(
       { _id: { $in: expiredOrders.map(o => o._id) } },
       { $set: { paymentProofUrl: null, paymentProofPath: null } }
@@ -51,19 +48,43 @@ async function cleanupExpiredPaymentProofs() {
   }
 }
 
-mongoose.connect(process.env.MONGO_URI)
-  .then(() => {
-    console.log('MongoDB Connected');
-    // Jalankan pembersihan saat server start, lalu ulangi setiap 24 jam
+// Koneksi MongoDB yang aman untuk Serverless (Vercel) maupun VPS/Lokal
+let isConnected = false;
+async function connectDB() {
+  if (isConnected && mongoose.connection.readyState === 1) return;
+
+  await mongoose.connect(process.env.MONGO_URI);
+  isConnected = true;
+  console.log('MongoDB Connected');
+
+  // Jalankan pembersihan berkala hanya jika berjalan di server non-serverless (lokal/VPS)
+  if (!process.env.VERCEL) {
     cleanupExpiredPaymentProofs();
     setInterval(cleanupExpiredPaymentProofs, 24 * 60 * 60 * 1000);
-  })
-  .catch(err => console.error('MongoDB Error:', err));
+  }
+}
+
+// Pastikan DB terkoneksi sebelum memproses request API apa pun
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    console.error('MongoDB Connection Error:', err);
+    res.status(500).json({ message: 'Koneksi database gagal' });
+  }
+});
+
+// Health check root URL
+app.get('/', (req, res) => {
+  res.json({ status: 'OK', message: 'Venue Ticketing API is running' });
+});
 
 app.use('/api/eo', eoRoutes);
 app.use('/api/public', publicRoutes);
 
-if (process.env.NODE_ENV !== 'production') {
+// Jalankan server lokal hanya jika tidak berjalan di Vercel
+if (!process.env.VERCEL) {
   const PORT = process.env.PORT || 5000;
   app.listen(PORT, () => console.log(`Server berjalan di port ${PORT}`));
 }
