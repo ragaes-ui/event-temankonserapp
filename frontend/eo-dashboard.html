@@ -310,10 +310,14 @@
         <a id="proofOpenNewTab" href="#" target="_blank" class="text-xs font-semibold text-indigo-600 hover:underline">
           Buka Ukuran Penuh ↗
         </a>
-        <div class="flex gap-2 ml-auto">
+        <div class="flex flex-wrap gap-2 ml-auto">
           <button type="button" id="btnRejectProof" onclick="rejectCurrentProof()"
             class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition">
             ❌ Bukti Tidak Valid
+          </button>
+          <button type="button" id="btnDeleteProofFromModal" onclick="deleteProofFromModal()"
+            class="px-4 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 border border-rose-200 text-xs font-bold transition">
+            🗑️ Hapus File Bukti
           </button>
           <button type="button" id="btnApproveFromModal" onclick="approveFromModal()"
             class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
@@ -379,11 +383,11 @@
 
   <script>
     const API_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-  ? 'http://localhost:5000/api'
-  : 'https://eventtemankonser-backend.vercel.app/api'; // Ganti setelah backend online
+      ? 'http://localhost:5000/api'
+      : 'https://eventtemankonser-backend.vercel.app/api';
+
     const token = localStorage.getItem('eo_token');
     let cachedEvents = [];
-    // Menyimpan daftar orderId yang buktinya sudah dilihat oleh EO pada sesi ini
     const viewedProofOrders = new Set();
     let activeProofOrder = null;
 
@@ -403,6 +407,44 @@
       } else {
         loader.classList.add('hidden');
         loader.classList.remove('flex');
+      }
+    }
+
+    async function deletePaymentProof(orderId, fullName = '') {
+      const confirmResult = await Swal.fire({
+        title: 'Hapus File Bukti Transfer?',
+        text: `File bukti transfer ${fullName ? `milik "${fullName}" ` : ''}(${orderId}) akan dihapus permanen dari Supabase Storage. Data transaksi & barcode tiket pembeli tetap aman.`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d97706',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Ya, Hapus Bukti!',
+        cancelButtonText: 'Batal',
+        customClass: { popup: 'rounded-2xl' }
+      });
+
+      if (!confirmResult.isConfirmed) return;
+
+      setLoading(true, 'Menghapus file bukti dari Supabase...');
+      try {
+        const res = await fetch(`${API_URL}/eo/orders/${orderId}/proof`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          return showNotif('error', 'Gagal Menghapus Bukti', data.message || 'Terjadi kesalahan.');
+        }
+
+        viewedProofOrders.delete(orderId);
+        showNotif('success', 'Bukti Dihapus', data.message);
+        loadDashboard();
+      } catch (err) {
+        console.error(err);
+        showNotif('error', 'Koneksi Terputus', 'Server backend tidak merespons.');
+      } finally {
+        setLoading(false);
       }
     }
 
@@ -599,6 +641,13 @@
       approveOrder(orderId, fullName);
     }
 
+    function deleteProofFromModal() {
+      if (!activeProofOrder) return;
+      const { orderId, fullName } = activeProofOrder;
+      closeProofModal();
+      deletePaymentProof(orderId, fullName);
+    }
+
     async function rejectCurrentProof() {
       if (!activeProofOrder) return;
       const { orderId, fullName } = activeProofOrder;
@@ -642,7 +691,7 @@
     // ==================== HELPER RENDER WINDOW CETAK GELANG ====================
     function openWristbandPrintWindow(titleText, tickets) {
       const printWindow = window.open('', '_blank', 'width=920,height=680');
-const bandsHtml = tickets.map((t, index) => `
+      const bandsHtml = tickets.map((t, index) => `
         <div class="wristband">
           <div class="band-left">
             <span class="badge">GELANG #${index + 1} • ${t.tierName.toUpperCase()}</span>
@@ -839,7 +888,8 @@ const bandsHtml = tickets.map((t, index) => `
                 </td>
                 <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                   ${hasProof
-                    ? `<button onclick="openProofModal('${o.orderId}', '${escapeAttr(o.fullName)}', ${o.grossAmount}, '${escapeAttr(o.paymentProofUrl)}', '${o.status}')" class="inline-block bg-sky-100 hover:bg-sky-200 text-sky-800 border border-sky-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition">👁️ Lihat Bukti</button>`
+                    ? `<button onclick="openProofModal('${o.orderId}', '${escapeAttr(o.fullName)}', ${o.grossAmount}, '${escapeAttr(o.paymentProofUrl)}', '${o.status}')" class="inline-block bg-sky-100 hover:bg-sky-200 text-sky-800 border border-sky-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition">👁️ Lihat Bukti</button>
+                       <button onclick="deletePaymentProof('${o.orderId}', '${escapeAttr(o.fullName)}')" title="Hapus file bukti dari Supabase" class="inline-block bg-amber-100 hover:bg-amber-200 text-amber-800 border border-amber-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition">🗑️ Hapus Bukti</button>`
                     : `<span class="inline-block text-[11px] italic text-slate-400 px-2 py-1">Belum ada bukti</span>`
                   }
                   ${o.status !== 'PAID' && hasProof

@@ -297,6 +297,45 @@ router.delete('/events/:id', authEO, async (req, res) => {
     res.status(500).json({ message: 'Gagal menghapus event', error: err.message });
   }
 });
+// HAPUS FILE BUKTI TRANSFER DI SUPABASE SAJA (DATA ORDER & TIKET TETAP ADA)
+router.delete('/orders/:orderId/proof', authEO, async (req, res) => {
+  try {
+    const order = await Order.findOne({ orderId: req.params.orderId });
+    if (!order) {
+      return res.status(404).json({ message: 'Transaksi tidak ditemukan' });
+    }
+
+    if (!order.paymentProofPath && !order.paymentProofUrl) {
+      return res.status(400).json({ message: 'Transaksi ini tidak memiliki file bukti transfer.' });
+    }
+
+    // Ambil nama file dari paymentProofPath atau ekstrak dari URL publik jika path kosong
+    const filePath = order.paymentProofPath || order.paymentProofUrl.split('/').pop().split('?')[0];
+
+    const supabase = getSupabase();
+    const { error: storageError } = await supabase.storage
+      .from(process.env.SUPABASE_BUCKET)
+      .remove([filePath]);
+
+    if (storageError) {
+      console.error('Supabase Delete Proof Error:', storageError);
+      return res.status(500).json({
+        message: 'Gagal menghapus file bukti dari Supabase Storage',
+        error: storageError.message
+      });
+    }
+
+    // Kosongkan referensi URL & Path bukti di MongoDB
+    order.paymentProofUrl = null;
+    order.paymentProofPath = null;
+    await order.save();
+
+    res.json({ message: `File bukti transfer untuk ${order.orderId} berhasil dihapus dari Supabase!` });
+  } catch (err) {
+    console.error('Delete Proof Error:', err);
+    res.status(500).json({ message: 'Gagal menghapus bukti transaksi', error: err.message });
+  }
+});
 
 // UBAH PASSWORD AKUN EO
 router.put('/change-password', authEO, async (req, res) => {
