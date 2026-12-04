@@ -80,7 +80,7 @@ async function connectDB() {
     setInterval(cleanupExpiredPaymentProofs, 24 * 60 * 60 * 1000);
   }
 }
-
+app.get('/favicon.ico', (req, res) => res.status(204).end());
 // Pastikan DB terkoneksi sebelum memproses request API apa pun
 app.use(async (req, res, next) => {
   try {
