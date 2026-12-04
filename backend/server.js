@@ -16,13 +16,12 @@ const corsOptions = {
   allowedHeaders: ['Content-Type', 'Authorization']
 };
 app.use(cors(corsOptions));
-app.options('*', cors(corsOptions));
-
-app.use(express.json());
-app.use(cors());
 app.use(express.json());
 
-const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+const supabase = createClient(
+  process.env.SUPABASE_URL || '',
+  process.env.SUPABASE_SERVICE_KEY || ''
+);
 
 // FUNGSI AUTO-CLEANUP: Hapus bukti transfer di Supabase yang berumur > 30 hari
 async function cleanupExpiredPaymentProofs() {
@@ -59,16 +58,24 @@ async function cleanupExpiredPaymentProofs() {
 }
 
 // Koneksi MongoDB yang aman untuk Serverless (Vercel) maupun VPS/Lokal
-let isConnected = false;
+let cachedPromise = null;
+
 async function connectDB() {
-  if (isConnected && mongoose.connection.readyState === 1) return;
+  if (mongoose.connection.readyState === 1) return;
 
-  await mongoose.connect(process.env.MONGO_URI);
-  isConnected = true;
-  console.log('MongoDB Connected');
+  if (!cachedPromise) {
+    cachedPromise = mongoose.connect(process.env.MONGO_URI, {
+      serverSelectionTimeoutMS: 10000
+    }).catch((err) => {
+      cachedPromise = null;
+      throw err;
+    });
+  }
 
-  // Jalankan pembersihan berkala hanya jika berjalan di server non-serverless (lokal/VPS)
-  if (!process.env.VERCEL) {
+  await cachedPromise;
+
+  if (!process.env.VERCEL && !global.__cleanupStarted) {
+    global.__cleanupStarted = true;
     cleanupExpiredPaymentProofs();
     setInterval(cleanupExpiredPaymentProofs, 24 * 60 * 60 * 1000);
   }
