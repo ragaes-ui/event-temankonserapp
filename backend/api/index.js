@@ -1,2 +1,3 @@
-const app = require('../server');
-module.exports = app;
+module.exports = (req, res) => {
+  res.status(200).json({ ok: true, step: 'vercel-function-alive' });
+};
