@@ -37,7 +37,7 @@ router.put('/orders/:orderId/approve', authEO, async (req, res) => {
     if (existingTickets === 0) {
       const ticketsToCreate = [];
       for (let i = 0; i < order.qty; i++) {
-        const ticketCode = `GATE-${uuidv4().split('-')[0].toUpperCase()}-${Date.now().toString().slice(-4)}`;
+        const ticketCode = `GATE-${crypto.randomUUID().split('-')[0].toUpperCase()}-${Date.now().toString().slice(-4)}`;
         const qrCodeBase64 = await QRCode.toDataURL(ticketCode, { width: 400, margin: 2 });
 
         ticketsToCreate.push({
