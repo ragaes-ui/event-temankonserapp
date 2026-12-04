@@ -11,7 +11,12 @@ const Ticket = require('../models/Ticket');
 const verifyReceiptOCR = require('../utils/verifyReceiptOCR');
 
 // Inisialisasi Supabase Client di bagian atas sebelum dipakai route
-const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+function getSupabase() {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
+    throw new Error('Konfigurasi SUPABASE_URL / SUPABASE_SERVICE_KEY belum diatur di environment.');
+  }
+  return createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+}
 
 // Limit Multer maksimal 2MB
 const upload = multer({

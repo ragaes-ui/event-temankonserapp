@@ -11,7 +11,12 @@ const Order = require('../models/Order');
 const Ticket = require('../models/Ticket');
 const Payout = require('../models/Payout');
 const { createClient } = require('@supabase/supabase-js');
-const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+function getSupabase() {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
+    throw new Error('Konfigurasi SUPABASE_URL / SUPABASE_SERVICE_KEY belum diatur di environment.');
+  }
+  return createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
+}
 
 // ACC MANUAL TRANSAKSI OLEH EO -> UBAH KE PAID & TERBITKAN BARCODE TIKET
 router.put('/orders/:orderId/approve', authEO, async (req, res) => {
