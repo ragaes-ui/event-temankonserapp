@@ -61,6 +61,7 @@ router.put('/orders/:orderId/approve', authEO, async (req, res) => {
 });
 
 // HAPUS TRANSAKSI & BUKTI TRANSFER DI SUPABASE
+// HAPUS TRANSAKSI & BUKTI TRANSFER DI SUPABASE
 router.delete('/orders/:orderId', authEO, async (req, res) => {
   try {
     const order = await Order.findOne({ orderId: req.params.orderId });
@@ -70,9 +71,14 @@ router.delete('/orders/:orderId', authEO, async (req, res) => {
 
     // Hapus file bukti transfer di Supabase jika ada
     if (order.paymentProofPath) {
-      await supabase.storage
-        .from(process.env.SUPABASE_BUCKET)
-        .remove([order.paymentProofPath]);
+      try {
+        const supabase = getSupabase();
+        await supabase.storage
+          .from(process.env.SUPABASE_BUCKET)
+          .remove([order.paymentProofPath]);
+      } catch (storageErr) {
+        console.error('Gagal hapus bukti dari Supabase:', storageErr.message);
+      }
     }
 
     // Hapus data tiket terkait & data transaksi
@@ -337,15 +343,21 @@ router.get('/orders/:orderId/wristbands', authEO, async (req, res) => {
   }
 });
 // TOLAK BUKTI TRANSFER (JIKA GAMBAR TIDAK TERBACA / TIDAK VALID)
+// TOLAK BUKTI TRANSFER (JIKA GAMBAR TIDAK TERBACA / TIDAK VALID)
 router.put('/orders/:orderId/reject-proof', authEO, async (req, res) => {
   try {
     const order = await Order.findOne({ orderId: req.params.orderId });
     if (!order) return res.status(404).json({ message: 'Transaksi tidak ditemukan' });
 
     if (order.paymentProofPath) {
-      await supabase.storage
-        .from(process.env.SUPABASE_BUCKET)
-        .remove([order.paymentProofPath]);
+      try {
+        const supabase = getSupabase();
+        await supabase.storage
+          .from(process.env.SUPABASE_BUCKET)
+          .remove([order.paymentProofPath]);
+      } catch (storageErr) {
+        console.error('Gagal hapus bukti dari Supabase:', storageErr.message);
+      }
     }
 
     order.status = 'PENDING';
