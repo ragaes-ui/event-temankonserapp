@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EO Dashboard - Manajemen Event & Venue</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    @keyframes slideInRight {
+      0% { opacity: 0; transform: translateX(120%) scale(0.95); }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes slideOutRight {
+      0% { opacity: 1; transform: translateX(0) scale(1); }
+      100% { opacity: 0; transform: translateX(120%) scale(0.95); }
+    }
+    @keyframes shrinkBar {
+      from { width: 100%; }
+      to { width: 0%; }
+    }
+
+    .toast-enter { animation: slideInRight 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .toast-exit { animation: slideOutRight 0.35s cubic-bezier(0.7, 0, 0.84, 0) forwards; }
+    .toast-progress { animation: shrinkBar 3.5s linear forwards; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <!-- Container Notifikasi Slide-In Pojok Kanan Atas -->
+  <div id="toastContainer" class="fixed top-5 right-5 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Global Loading Overlay -->
+  <div id="globalLoader" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[9998] hidden items-center justify-center px-4">
+    <div class="bg-white px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3.5 border border-slate-200">
+      <svg class="animate-spin h-6 w-6 text-indigo-600 shrink-0" fill="none" viewBox="0 0 24 24">
+        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+      </svg>
+      <span id="globalLoaderText" class="text-sm font-bold text-slate-800">Memproses data...</span>
+    </div>
+  </div>
+
+  <!-- Navbar -->
+  <nav class="bg-slate-900 text-white sticky top-0 z-30 border-b border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+      <div class="flex items-center gap-3">
+        <span class="bg-indigo-600 text-white font-bold px-2.5 py-1 rounded-lg text-sm">EO</span>
+        <span class="font-bold tracking-tight text-lg">Dashboard Control</span>
+      </div>
+      <button onclick="logout()" class="text-sm bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white border border-rose-500/30 px-4 py-2 rounded-lg font-medium transition">
+        Logout
+      </button>
+    </div>
+    
+    <!-- Menu Tabs -->
+    <div class="bg-slate-900/95 border-t border-slate-800">
+      <div class="max-w-6xl mx-auto px-4 flex gap-2 overflow-x-auto py-2.5">
+        <button onclick="switchTab('tab-event', this)" class="nav-btn active px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white whitespace-nowrap transition">
+          Kelola Event & Harga
+        </button>
+        <button onclick="switchTab('tab-finance', this)" class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap transition">
+          Saldo & Tarik Dana
+        </button>
+        <button onclick="switchTab('tab-history', this)" class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap transition">
+          History Transaksi
+        </button>
+        <button onclick="switchTab('tab-scanner', this)" class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap transition">
+          Scanner Gate Venue
+        </button>
+        <button onclick="switchTab('tab-security', this)" class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap transition">
+          Ubah Password
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="max-w-6xl mx-auto px-4 py-8">
+
+    <!-- ================= TAB 1: KELOLA EVENT ================= -->
+    <div id="tab-event" class="tab-content active space-y-8">
+      
+      <!-- Form Buat Event -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 md:p-8">
+        <h2 class="text-xl font-bold text-slate-900 mb-1">Buat Event Baru</h2>
+        <p class="text-sm text-slate-500 mb-6">Event yang diterbitkan akan langsung muncul di halaman pembelian tiket publik.</p>
+
+        <form id="createEventForm" class="space-y-5">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div>
+              <label class="block text-sm font-semibold text-slate-700 mb-1.5">Nama Event / Acara</label>
+              <input type="text" id="evTitle" required placeholder="Contoh: Beyond Memories Fest 2026"
+                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+            </div>
+            <div>
+              <label class="block text-sm font-semibold text-slate-700 mb-1.5">Lokasi Venue</label>
+              <input type="text" id="evVenue" required placeholder="Contoh: Lapangan Baseball Senayan"
+                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div>
+              <label class="block text-sm font-semibold text-slate-700 mb-1.5">Pilih Tanggal Acara</label>
+              <input type="date" id="evDatePicker" required
+                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+            </div>
+            <div>
+              <label class="block text-sm font-semibold text-slate-700 mb-1.5">Jam Open Gate (WIB)</label>
+              <input type="time" id="evTimePicker" value="16:00" required
+                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Deskripsi Event & Ketentuan</label>
+            <textarea id="evDesc" rows="3" required placeholder="Tulis deskripsi acara, guest star, atau syarat masuk venue..."
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none"></textarea>
+          </div>
+
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <div class="flex justify-between items-center mb-3">
+              <label class="text-sm font-bold text-slate-800">Kategori & Harga Tiket</label>
+              <button type="button" onclick="addTierRow('tiersContainer')" class="text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 px-3 py-1.5 rounded-lg border border-indigo-200 transition">
+                + Tambah Kategori
+              </button>
+            </div>
+            <div id="tiersContainer" class="space-y-2.5">
+              <div class="tier-row grid grid-cols-12 gap-2">
+                <input type="text" class="tier-name col-span-5 px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="Kategori (misal: Regular)" required>
+                <input type="text" oninput="formatRupiahInput(this)" class="tier-price col-span-4 px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="Harga (Rp)" required>
+                <input type="number" class="tier-quota col-span-3 px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="Kuota" value="100" required>
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-6 py-3 rounded-xl shadow-md shadow-indigo-600/20 transition">
+            Terbitkan Event
+          </button>
+        </form>
+      </div>
+
+      <!-- Daftar Riwayat Event -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 md:p-8">
+        <div class="mb-6">
+          <h2 class="text-xl font-bold text-slate-900">Riwayat Event Dibuat</h2>
+          <p class="text-sm text-slate-500">Kelola, ubah jadwal/harga, atau hapus event kamu.</p>
+        </div>
+        <div id="eventsListContainer" class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
+      </div>
+    </div>
+
+    <!-- ================= TAB 2: SALDO & TARIK DANA ================= -->
+    <div id="tab-finance" class="tab-content space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="text-xs font-semibold uppercase text-slate-400">Total Pendapatan Masuk</div>
+          <div id="statRevenue" class="text-2xl font-bold text-slate-900 mt-2">Rp 0</div>
+        </div>
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="text-xs font-semibold uppercase text-slate-400">Total Sudah Ditarik</div>
+          <div id="statWithdrawn" class="text-2xl font-bold text-slate-600 mt-2">Rp 0</div>
+        </div>
+        <div class="bg-gradient-to-br from-indigo-600 to-blue-700 p-6 rounded-2xl text-white shadow-lg">
+          <div class="text-xs font-semibold uppercase text-indigo-200">Saldo Tersedia (Bisa Ditarik)</div>
+          <div id="statAvailable" class="text-2xl font-bold mt-2">Rp 0</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm lg:col-span-1">
+          <h3 class="font-bold text-lg text-slate-900 mb-4">Tarik Saldo ke Rekening</h3>
+          <form id="withdrawForm" class="space-y-3.5">
+            <input type="text" id="wdAmount" oninput="formatRupiahInput(this)" placeholder="Nominal (Min Rp 10.000)" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm">
+            <input type="text" id="wdBank" placeholder="Nama Bank (BCA / BRI / Mandiri)" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm">
+            <input type="text" id="wdAccNum" placeholder="Nomor Rekening" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm">
+            <input type="text" id="wdAccName" placeholder="Nama Pemilik Rekening" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm">
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 rounded-xl transition">
+              Ajukan Penarikan
+            </button>
+          </form>
+        </div>
+
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm lg:col-span-2 overflow-x-auto">
+          <h3 class="font-bold text-lg text-slate-900 mb-4">Riwayat Penarikan Dana</h3>
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 border-b">
+              <tr>
+                <th class="py-3 px-4">Tanggal</th>
+                <th class="py-3 px-4">Bank</th>
+                <th class="py-3 px-4">Rekening</th>
+                <th class="py-3 px-4">Nominal</th>
+                <th class="py-3 px-4">Status</th>
+              </tr>
+            </thead>
+            <tbody id="payoutTable" class="divide-y"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= TAB 3: HISTORY TRANSAKSI ================= -->
+    <div id="tab-history" class="tab-content">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 overflow-x-auto">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+          <div>
+            <h3 class="text-xl font-bold text-slate-900">History Transaksi Tiket</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Wajib klik <strong>Lihat Bukti</strong> terlebih dahulu sebelum tombol <strong>ACC Manual</strong> terbuka.</p>
+          </div>
+          <button onclick="printAllWristbands()" class="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl shadow-md shadow-indigo-600/20 transition shrink-0">
+            🖨️ Cetak Semua Gelang Buyer (PAID)
+          </button>
+        </div>
+
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 border-b">
+            <tr>
+              <th class="py-3 px-4">Order ID</th>
+              <th class="py-3 px-4">Event</th>
+              <th class="py-3 px-4">Pembeli</th>
+              <th class="py-3 px-4">Tiket</th>
+              <th class="py-3 px-4">Total Bayar</th>
+              <th class="py-3 px-4">Status</th>
+              <th class="py-3 px-4 text-right">Verifikasi & Gelang</th>
+            </tr>
+          </thead>
+          <tbody id="ordersTable" class="divide-y"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ================= TAB 4: SCANNER GATE ================= -->
+    <div id="tab-scanner" class="tab-content">
+      <div class="max-w-md mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-6 text-center">
+        <h3 class="text-xl font-bold text-slate-900">Scanner Gate Pintu Masuk</h3>
+        <p class="text-sm text-slate-500 mt-1 mb-5">Arahkan kamera ke barcode tiket pengunjung.</p>
+        <div id="reader" class="rounded-xl overflow-hidden border border-slate-300"></div>
+        <div id="scanResult" class="mt-5"></div>
+      </div>
+    </div>
+
+    <!-- ================= TAB 5: UBAH PASSWORD EO ================= -->
+    <div id="tab-security" class="tab-content">
+      <div class="max-w-md mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-6 md:p-8">
+        <h3 class="text-xl font-bold text-slate-900 mb-1">Ubah Password Akun EO</h3>
+        <p class="text-sm text-slate-500 mb-6">Pastikan menggunakan password baru yang kuat minimal 6 karakter.</p>
+
+        <form id="changePasswordForm" class="space-y-4">
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Password Lama</label>
+            <input type="password" id="currentPassword" required placeholder="Masukkan password saat ini"
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+          </div>
+
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Password Baru</label>
+            <input type="password" id="newPassword" required minlength="6" placeholder="Minimal 6 karakter"
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+          </div>
+
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Konfirmasi Password Baru</label>
+            <input type="password" id="confirmNewPassword" required minlength="6" placeholder="Ulangi password baru"
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+          </div>
+
+          <button type="submit" id="btnChangePwd"
+            class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl shadow-md shadow-indigo-600/20 transition mt-2">
+            Simpan Password Baru
+          </button>
+        </form>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ================= MODAL PREVIEW BUKTI TRANSFER ================= -->
+  <div id="proofModal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
+      <div class="flex justify-between items-start gap-3 mb-4">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Verifikasi Bukti Transfer</h3>
+          <p id="proofModalInfo" class="text-xs text-slate-500 mt-0.5">-</p>
+        </div>
+        <button onclick="closeProofModal()" class="text-slate-400 hover:text-slate-700 font-bold text-2xl leading-none">&times;</button>
+      </div>
+
+      <!-- Area Gambar Bukti -->
+      <div class="bg-slate-100 border border-slate-200 rounded-xl p-3 flex flex-col items-center justify-center min-h-[260px]">
+        <img id="proofModalImg" src="" alt="Bukti Transfer"
+          onload="onProofImageLoaded()"
+          onerror="onProofImageError()"
+          class="max-h-[420px] w-auto rounded-lg shadow-sm object-contain">
+        
+        <!-- Peringatan jika gambar rusak / tidak terbaca -->
+        <div id="proofBrokenAlert" class="hidden text-center py-8 px-4">
+          <div class="text-3xl mb-2">⚠️</div>
+          <p class="text-sm font-bold text-rose-600">Gambar Bukti Gagal Dimuat / Tidak Terbaca</p>
+          <p class="text-xs text-slate-500 mt-1">File mungkin rusak atau gagal terunggah sempurna. Anda dapat menolak bukti agar pembeli mengunggah ulang.</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 mt-5 pt-4 border-t border-slate-200">
+        <a id="proofOpenNewTab" href="#" target="_blank" class="text-xs font-semibold text-indigo-600 hover:underline">
+          Buka Ukuran Penuh ↗
+        </a>
+        <div class="flex gap-2 ml-auto">
+          <button type="button" id="btnRejectProof" onclick="rejectCurrentProof()"
+            class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition">
+            ❌ Bukti Tidak Valid
+          </button>
+          <button type="button" id="btnApproveFromModal" onclick="approveFromModal()"
+            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+            ✅ ACC & Terbitkan Tiket
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL EDIT EVENT ================= -->
+  <div id="editModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Edit Detail Event</h3>
+        <button onclick="closeEditModal()" class="text-slate-400 hover:text-slate-700 font-bold text-xl">&times;</button>
+      </div>
+      <form id="editEventForm" class="space-y-4">
+        <input type="hidden" id="editEvId">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Nama Event</label>
+          <input type="text" id="editEvTitle" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Lokasi Venue</label>
+          <input type="text" id="editEvVenue" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Tanggal Acara</label>
+            <input type="date" id="editEvDatePicker" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Jam Open Gate</label>
+            <input type="time" id="editEvTimePicker" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Deskripsi</label>
+          <textarea id="editEvDesc" rows="3" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Status Penjualan</label>
+          <select id="editEvStatus" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm">
+            <option value="true">Aktif (Tampil di Publik)</option>
+            <option value="false">Nonaktif / Tutup Penjualan</option>
+          </select>
+        </div>
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div class="flex justify-between items-center mb-2">
+            <span class="text-xs font-bold text-slate-700">Kategori & Harga</span>
+            <button type="button" onclick="addTierRow('editTiersContainer')" class="text-xs text-indigo-600 font-semibold">+ Tambah</button>
+          </div>
+          <div id="editTiersContainer" class="space-y-2"></div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+  ? 'http://localhost:5000/api'
+  : 'https://eventtemankonser.vercel.app/api'; // Ganti setelah backend online
+    const token = localStorage.getItem('eo_token');
+    let cachedEvents = [];
+    // Menyimpan daftar orderId yang buktinya sudah dilihat oleh EO pada sesi ini
+    const viewedProofOrders = new Set();
+    let activeProofOrder = null;
+
+    if (!token) window.location.href = 'eo-login.html';
+
+    function escapeAttr(str) {
+      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    function setLoading(show, text = 'Memproses data...') {
+      const loader = document.getElementById('globalLoader');
+      const label = document.getElementById('globalLoaderText');
+      if (label) label.innerText = text;
+      if (show) {
+        loader.classList.remove('hidden');
+        loader.classList.add('flex');
+      } else {
+        loader.classList.add('hidden');
+        loader.classList.remove('flex');
+      }
+    }
+
+    function showNotif(type, title, message = '') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+
+      const styles = {
+        success: {
+          border: 'border-emerald-500/40',
+          iconBg: 'bg-emerald-500/20 text-emerald-400',
+          bar: 'bg-emerald-400',
+          icon: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`
+        },
+        error: {
+          border: 'border-rose-500/40',
+          iconBg: 'bg-rose-500/20 text-rose-400',
+          bar: 'bg-rose-400',
+          icon: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`
+        },
+        warning: {
+          border: 'border-amber-500/40',
+          iconBg: 'bg-amber-500/20 text-amber-400',
+          bar: 'bg-amber-400',
+          icon: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>`
+        }
+      };
+
+      const current = styles[type] || styles.success;
+
+      toast.className = `pointer-events-auto relative overflow-hidden bg-slate-900/95 backdrop-blur-xl text-white border ${current.border} rounded-2xl shadow-2xl shadow-black/40 p-4 flex items-start gap-3.5 toast-enter`;
+
+      toast.innerHTML = `
+        <div class="w-9 h-9 rounded-xl ${current.iconBg} flex items-center justify-center shrink-0 mt-0.5">
+          ${current.icon}
+        </div>
+        <div class="flex-1 min-w-0">
+          <h4 class="text-sm font-bold text-white leading-snug">${title}</h4>
+          ${message ? `<p class="text-xs text-slate-300 mt-1 leading-relaxed">${message}</p>` : ''}
+        </div>
+        <button onclick="dismissToast(this.parentElement)" class="text-slate-400 hover:text-white transition p-1">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+        <div class="absolute bottom-0 left-0 h-1 ${current.bar} toast-progress"></div>
+      `;
+
+      container.appendChild(toast);
+      setTimeout(() => dismissToast(toast), 3500);
+    }
+
+    function dismissToast(el) {
+      if (!el || el.dataset.closing) return;
+      el.dataset.closing = 'true';
+      el.classList.remove('toast-enter');
+      el.classList.add('toast-exit');
+      setTimeout(() => el.remove(), 350);
+    }
+
+    function formatRupiahInput(el) {
+      let angka = el.value.replace(/[^0-9]/g, '');
+      if (!angka) { el.value = ''; return; }
+      el.value = 'Rp ' + Number(angka).toLocaleString('id-ID');
+    }
+
+    function parseRupiah(str) {
+      return Number(String(str).replace(/[^0-9]/g, '')) || 0;
+    }
+
+    const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+    function formatIndonesianSchedule(dateStr, timeStr) {
+      const [year, month, day] = dateStr.split('-');
+      const namaBulan = BULAN_ID[parseInt(month, 10) - 1];
+      return `${parseInt(day, 10)} ${namaBulan} ${year} | Open Gate ${timeStr} WIB`;
+    }
+
+    function parseIndonesianSchedule(scheduleText) {
+      try {
+        const parts = scheduleText.split('|');
+        const datePart = parts[0].trim().split(' ');
+        const day = datePart[0].padStart(2, '0');
+        const monthIndex = BULAN_ID.findIndex(b => b.toLowerCase() === datePart[1].toLowerCase()) + 1;
+        const month = String(monthIndex).padStart(2, '0');
+        const year = datePart[2];
+
+        const timeMatch = (parts[1] || '').match(/(\d{2}:\d{2})/);
+        const time = timeMatch ? timeMatch[1] : '16:00';
+        return { dateVal: `${year}-${month}-${day}`, timeVal: time };
+      } catch (e) {
+        return { dateVal: '', timeVal: '16:00' };
+      }
+    }
+
+    function switchTab(tabId, btn) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(el => {
+        el.classList.remove('bg-indigo-600', 'text-white');
+        el.classList.add('text-slate-300');
+      });
+
+      const targetTab = document.getElementById(tabId);
+      if (targetTab) targetTab.classList.add('active');
+
+      if (btn) {
+        btn.classList.add('bg-indigo-600', 'text-white');
+        btn.classList.remove('text-slate-300');
+      }
+
+      localStorage.setItem('eo_active_tab', tabId);
+      if (tabId === 'tab-scanner') startScanner();
+    }
+
+    function restoreLastTab() {
+      const savedTab = localStorage.getItem('eo_active_tab');
+      if (savedTab && document.getElementById(savedTab)) {
+        const targetBtn = document.querySelector(`.nav-btn[onclick*="'${savedTab}'"]`);
+        switchTab(savedTab, targetBtn);
+      }
+    }
+
+    function addTierRow(containerId, data = { name: '', price: '', quota: 100 }) {
+      const formattedPrice = data.price ? 'Rp ' + Number(data.price).toLocaleString('id-ID') : '';
+      const div = document.createElement('div');
+      div.className = 'tier-row grid grid-cols-12 gap-2 items-center';
+      div.innerHTML = `
+        <input type="text" class="tier-name col-span-5 px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="Kategori" value="${data.name}" required>
+        <input type="text" oninput="formatRupiahInput(this)" class="tier-price col-span-4 px-3 py-2 rounded-lg border border-slate-300 text-sm" placeholder="Harga (Rp)" value="${formattedPrice}" required>
+        <input type="number" class="tier-quota col-span-2 px-2 py-2 rounded-lg border border-slate-300 text-sm" placeholder="Kuota" value="${data.quota}" required>
+        <button type="button" onclick="this.parentElement.remove()" class="col-span-1 text-rose-500 font-bold hover:text-rose-700">&times;</button>
+      `;
+      document.getElementById(containerId).appendChild(div);
+    }
+
+    // ==================== MODAL PREVIEW BUKTI TRANSFER ====================
+    function openProofModal(orderId, fullName, grossAmount, proofUrl, status) {
+      activeProofOrder = { orderId, fullName, grossAmount, proofUrl, status };
+      viewedProofOrders.add(orderId);
+
+      // Buka kunci tombol ACC Manual di baris tabel untuk orderId ini
+      const rowAccBtn = document.getElementById(`acc-btn-${orderId}`);
+      if (rowAccBtn) {
+        rowAccBtn.disabled = false;
+        rowAccBtn.classList.remove('bg-slate-300', 'text-slate-500', 'cursor-not-allowed');
+        rowAccBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-700', 'text-white', 'shadow-sm');
+        rowAccBtn.title = 'Klik untuk menyetujui pembayaran';
+      }
+
+      document.getElementById('proofModalInfo').innerText =
+        `${orderId} • ${fullName} • Rp ${Number(grossAmount).toLocaleString('id-ID')}`;
+      document.getElementById('proofOpenNewTab').href = proofUrl;
+
+      const img = document.getElementById('proofModalImg');
+      const brokenAlert = document.getElementById('proofBrokenAlert');
+      img.classList.remove('hidden');
+      brokenAlert.classList.add('hidden');
+      img.src = proofUrl;
+
+      // Tampilkan tombol aksi sesuai status order
+      const btnApprove = document.getElementById('btnApproveFromModal');
+      const btnReject = document.getElementById('btnRejectProof');
+      if (status === 'PAID') {
+        btnApprove.classList.add('hidden');
+        btnReject.classList.add('hidden');
+      } else {
+        btnApprove.classList.remove('hidden');
+        btnReject.classList.remove('hidden');
+      }
+
+      const modal = document.getElementById('proofModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function onProofImageLoaded() {
+      document.getElementById('proofModalImg').classList.remove('hidden');
+      document.getElementById('proofBrokenAlert').classList.add('hidden');
+    }
+
+    function onProofImageError() {
+      document.getElementById('proofModalImg').classList.add('hidden');
+      document.getElementById('proofBrokenAlert').classList.remove('hidden');
+    }
+
+    function closeProofModal() {
+      const modal = document.getElementById('proofModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function approveFromModal() {
+      if (!activeProofOrder) return;
+      const { orderId, fullName } = activeProofOrder;
+      closeProofModal();
+      approveOrder(orderId, fullName);
+    }
+
+    async function rejectCurrentProof() {
+      if (!activeProofOrder) return;
+      const { orderId, fullName } = activeProofOrder;
+      closeProofModal();
+
+      const confirmResult = await Swal.fire({
+        title: 'Tolak Bukti Transfer Ini?',
+        text: `Bukti transfer milik "${fullName}" (${orderId}) akan dihapus dan pembeli diminta mengunggah ulang foto yang jelas.`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d97706',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Ya, Tolak Bukti!',
+        cancelButtonText: 'Batal',
+        customClass: { popup: 'rounded-2xl' }
+      });
+
+      if (!confirmResult.isConfirmed) return;
+
+      setLoading(true, 'Menolak bukti transfer...');
+      try {
+        const res = await fetch(`${API_URL}/eo/orders/${orderId}/reject-proof`, {
+          method: 'PUT',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (res.ok) {
+          viewedProofOrders.delete(orderId);
+          showNotif('warning', 'Bukti Ditolak', data.message);
+          loadDashboard();
+        } else {
+          showNotif('error', 'Gagal Menolak Bukti', data.message);
+        }
+      } catch (err) {
+        showNotif('error', 'Koneksi Terputus', 'Server backend tidak merespons.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // ==================== HELPER RENDER WINDOW CETAK GELANG ====================
+    function openWristbandPrintWindow(titleText, tickets) {
+      const printWindow = window.open('', '_blank', 'width=920,height=680');
+const bandsHtml = tickets.map((t, index) => `
+        <div class="wristband">
+          <div class="band-left">
+            <span class="badge">GELANG #${index + 1} • ${t.tierName.toUpperCase()}</span>
+            <h2>${t.eventTitle}</h2>
+            <p class="holder">Pemegang: <strong>${t.holderName}</strong> &bull; Komunitas: <strong>${t.community || 'Umum / Individu'}</strong></p>
+            <p class="code">${t.ticketCode}</p>
+          </div>
+          <div class="band-right">
+            <img src="${t.qrCodeBase64}" alt="Barcode Gelang">
+            <span>SCAN GATE</span>
+          </div>
+        </div>
+      `).join('');
+
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>${titleText}</title>
+          <style>
+            body { font-family: Arial, sans-serif; padding: 20px; background: #f8fafc; }
+            .wristband {
+              width: 720px;
+              height: 115px;
+              border: 2px dashed #0f172a;
+              border-radius: 10px;
+              background: #ffffff;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              padding: 0 24px;
+              margin-bottom: 18px;
+              box-sizing: border-box;
+              page-break-inside: avoid;
+            }
+            .band-left { flex: 1; }
+            .badge { background: #0f172a; color: #fff; font-size: 10px; font-weight: bold; padding: 3px 8px; border-radius: 4px; letter-spacing: 1px; }
+            h2 { margin: 6px 0 4px; font-size: 18px; color: #0f172a; }
+            .holder { margin: 0; font-size: 13px; color: #334155; }
+            .code { margin: 4px 0 0; font-family: monospace; font-size: 12px; color: #64748b; }
+            .band-right { text-align: center; border-left: 1px dashed #cbd5e1; padding-left: 20px; }
+            .band-right img { width: 82px; height: 82px; display: block; }
+            .band-right span { font-size: 9px; font-weight: bold; letter-spacing: 1px; color: #0f172a; }
+            @media print {
+              body { background: #fff; padding: 0; }
+              .no-print { display: none; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="no-print" style="margin-bottom: 16px; display:flex; align-items:center; gap:12px;">
+            <button onclick="window.print()" style="padding:10px 20px; background:#2563eb; color:#fff; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">
+              🖨️ Print Sekarang (${tickets.length} Gelang)
+            </button>
+            <span style="font-size:13px; color:#475569;">${titleText}</span>
+          </div>
+          ${bandsHtml}
+        </body>
+        </html>
+      `);
+      printWindow.document.close();
+    }
+
+    // FUNGSI CETAK GELANG PER TRANSAKSI
+    async function printWristbands(orderId) {
+      setLoading(true, 'Menyiapkan cetakan gelang...');
+      try {
+        const res = await fetch(`${API_URL}/eo/orders/${orderId}/wristbands`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (!res.ok) return showNotif('error', 'Gagal Memuat Gelang', data.message);
+
+        openWristbandPrintWindow(`Cetak Gelang - ${data.order.fullName} (${orderId})`, data.tickets);
+      } catch (err) {
+        showNotif('error', 'Error', 'Gagal membuka halaman cetak gelang.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // FUNGSI CETAK SEMUA GELANG BUYER (SEMUA TRANSAKSI PAID)
+    async function printAllWristbands() {
+      setLoading(true, 'Mengumpulkan semua gelang buyer PAID...');
+      try {
+        const res = await fetch(`${API_URL}/eo/wristbands/all`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (!res.ok) return showNotif('warning', 'Belum Ada Data', data.message);
+
+        openWristbandPrintWindow(
+          `Cetak Semua Gelang Buyer (${data.totalOrders} Transaksi • ${data.tickets.length} Gelang)`,
+          data.tickets
+        );
+      } catch (err) {
+        showNotif('error', 'Error', 'Gagal memuat semua gelang buyer.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function loadDashboard() {
+      document.getElementById('eventsListContainer').innerHTML = `
+        <div class="border border-slate-200 rounded-xl p-5 animate-pulse space-y-3 bg-slate-50">
+          <div class="h-5 bg-slate-200 rounded w-1/2"></div>
+          <div class="h-3 bg-slate-200 rounded w-3/4"></div>
+          <div class="h-10 bg-slate-200 rounded w-full mt-4"></div>
+        </div>
+        <div class="border border-slate-200 rounded-xl p-5 animate-pulse space-y-3 bg-slate-50">
+          <div class="h-5 bg-slate-200 rounded w-2/3"></div>
+          <div class="h-3 bg-slate-200 rounded w-1/2"></div>
+          <div class="h-10 bg-slate-200 rounded w-full mt-4"></div>
+        </div>
+      `;
+      document.getElementById('ordersTable').innerHTML = `
+        <tr><td colspan="7" class="py-8 text-center text-slate-400 animate-pulse font-medium">Memuat history transaksi...</td></tr>
+      `;
+      document.getElementById('payoutTable').innerHTML = `
+        <tr><td colspan="5" class="py-6 text-center text-slate-400 animate-pulse font-medium">Memuat riwayat penarikan...</td></tr>
+      `;
+
+      try {
+        const res = await fetch(`${API_URL}/eo/dashboard`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.status === 401 || res.status === 403) return logout();
+
+        const data = await res.json();
+        cachedEvents = data.events || [];
+        const fmt = (n) => 'Rp ' + Number(n).toLocaleString('id-ID');
+
+        document.getElementById('statRevenue').innerText = fmt(data.balance.totalRevenue);
+        document.getElementById('statWithdrawn').innerText = fmt(data.balance.totalWithdrawn);
+        document.getElementById('statAvailable').innerText = fmt(data.balance.availableBalance);
+
+        const evContainer = document.getElementById('eventsListContainer');
+        if (!cachedEvents.length) {
+          evContainer.innerHTML = `<p class="text-sm text-slate-400 col-span-2">Belum ada event yang dibuat.</p>`;
+        } else {
+          evContainer.innerHTML = cachedEvents.map(ev => `
+            <div class="border border-slate-200 rounded-xl p-5 flex flex-col justify-between bg-slate-50/50 hover:border-indigo-300 transition">
+              <div>
+                <div class="flex justify-between items-start gap-2">
+                  <h4 class="font-bold text-slate-900 text-lg">${ev.title}</h4>
+                  <span class="text-xs px-2.5 py-1 rounded-full font-semibold ${ev.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
+                    ${ev.isActive ? 'Aktif' : 'Nonaktif'}
+                  </span>
+                </div>
+                <p class="text-xs text-slate-500 mt-1">📍 ${ev.venue} &bull; 🗓️ ${ev.eventDate}</p>
+                <p class="text-sm text-slate-600 mt-3 line-clamp-2">${ev.description}</p>
+                <div class="mt-3 flex flex-wrap gap-1.5">
+                  ${ev.tiers.map(t => `<span class="text-xs bg-white border border-slate-200 px-2.5 py-1 rounded-md font-medium">${t.name}: ${fmt(t.price)}</span>`).join('')}
+                </div>
+              </div>
+              <div class="flex gap-2 mt-5 pt-4 border-t border-slate-200">
+                <button onclick="openEditModal('${ev._id}')" class="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold py-2 rounded-lg transition">
+                  Edit Event
+                </button>
+                <button onclick="deleteEvent('${ev._id}', '${escapeAttr(ev.title)}')" class="flex-1 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold py-2 rounded-lg transition">
+                  Hapus
+                </button>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        if (!data.orders.length) {
+          document.getElementById('ordersTable').innerHTML = `
+            <tr><td colspan="7" class="py-8 text-center text-slate-400">Belum ada transaksi tiket masuk.</td></tr>
+          `;
+        } else {
+          document.getElementById('ordersTable').innerHTML = data.orders.map(o => {
+            const hasProof = Boolean(o.paymentProofUrl);
+            const isViewed = viewedProofOrders.has(o.orderId);
+
+            return `
+              <tr class="hover:bg-slate-50">
+                <td class="py-3 px-4 font-mono text-xs">${o.orderId}</td>
+                <td class="py-3 px-4 font-medium">${o.eventTitle}</td>
+                <td class="py-3 px-4">${o.fullName}<br><span class="text-xs text-slate-400">${o.phone}</span></td>
+                <td class="py-3 px-4">${o.tierName} (x${o.qty})</td>
+                <td class="py-3 px-4 font-semibold">${fmt(o.grossAmount)}</td>
+                <td class="py-3 px-4">
+                  <span class="px-2.5 py-1 rounded-full text-xs font-bold ${
+                    o.status === 'PAID'
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : o.status === 'PENDING_REVIEW'
+                      ? 'bg-orange-100 text-orange-700'
+                      : 'bg-amber-100 text-amber-700'
+                  }">
+                    ${o.status === 'PENDING_REVIEW' ? 'CEK MANUAL' : o.status}
+                  </span>
+                </td>
+                <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                  ${hasProof
+                    ? `<button onclick="openProofModal('${o.orderId}', '${escapeAttr(o.fullName)}', ${o.grossAmount}, '${escapeAttr(o.paymentProofUrl)}', '${o.status}')" class="inline-block bg-sky-100 hover:bg-sky-200 text-sky-800 border border-sky-200 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition">👁️ Lihat Bukti</button>`
+                    : `<span class="inline-block text-[11px] italic text-slate-400 px-2 py-1">Belum ada bukti</span>`
+                  }
+                  ${o.status !== 'PAID' && hasProof
+                    ? `<button id="acc-btn-${o.orderId}"
+                        ${isViewed ? '' : 'disabled'}
+                        title="${isViewed ? 'Klik untuk menyetujui pembayaran' : 'Klik Lihat Bukti terlebih dahulu sebelum ACC'}"
+                        onclick="approveOrder('${o.orderId}', '${escapeAttr(o.fullName)}')"
+                        class="${isViewed ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm' : 'bg-slate-300 text-slate-500 cursor-not-allowed'} text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+                        ✅ ACC Manual
+                      </button>`
+                    : ''
+                  }
+                  ${o.status === 'PAID'
+                    ? `<button onclick="printWristbands('${o.orderId}')" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">🖨️ Cetak Gelang</button>`
+                    : ''
+                  }
+                  <button onclick="deleteOrder('${o.orderId}', '${escapeAttr(o.fullName)}', '${o.status}')" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg shadow-sm transition">
+                    Hapus
+                  </button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+
+        if (!data.payouts.length) {
+          document.getElementById('payoutTable').innerHTML = `
+            <tr><td colspan="5" class="py-6 text-center text-slate-400">Belum ada riwayat penarikan dana.</td></tr>
+          `;
+        } else {
+          document.getElementById('payoutTable').innerHTML = data.payouts.map(p => `
+            <tr>
+              <td class="py-3 px-4">${new Date(p.createdAt).toLocaleDateString('id-ID')}</td>
+              <td class="py-3 px-4 font-semibold">${p.bankName}</td>
+              <td class="py-3 px-4">${p.accountNumber} (${p.accountHolder})</td>
+              <td class="py-3 px-4 font-bold text-slate-900">${fmt(p.amount)}</td>
+              <td class="py-3 px-4"><span class="bg-blue-100 text-blue-700 px-2.5 py-1 rounded-full text-xs font-semibold">${p.status}</span></td>
+            </tr>
+          `).join('');
+        }
+      } catch (err) {
+        showNotif('error', 'Gagal Memuat Dashboard', 'Periksa koneksi ke server backend.');
+      }
+    }
+
+    // Buat Event
+    document.getElementById('createEventForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const tiers = [];
+      document.querySelectorAll('#tiersContainer .tier-row').forEach(row => {
+        tiers.push({
+          name: row.querySelector('.tier-name').value,
+          price: parseRupiah(row.querySelector('.tier-price').value),
+          quota: Number(row.querySelector('.tier-quota').value)
+        });
+      });
+
+      const formattedDate = formatIndonesianSchedule(
+        document.getElementById('evDatePicker').value,
+        document.getElementById('evTimePicker').value
+      );
+
+      setLoading(true, 'Menerbitkan event...');
+      try {
+        const res = await fetch(`${API_URL}/eo/events`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({
+            title: document.getElementById('evTitle').value,
+            venue: document.getElementById('evVenue').value,
+            eventDate: formattedDate,
+            description: document.getElementById('evDesc').value,
+            tiers
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showNotif('success', 'Event Diterbitkan', data.message);
+          e.target.reset();
+          loadDashboard();
+        } else {
+          showNotif('error', 'Gagal Menerbitkan', data.message);
+        }
+      } catch (err) {
+        showNotif('error', 'Koneksi Terputus', 'Gagal terhubung ke server.');
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    function openEditModal(eventId) {
+      const ev = cachedEvents.find(item => item._id === eventId);
+      if (!ev) return;
+
+      const parsed = parseIndonesianSchedule(ev.eventDate);
+
+      document.getElementById('editEvId').value = ev._id;
+      document.getElementById('editEvTitle').value = ev.title;
+      document.getElementById('editEvVenue').value = ev.venue;
+      document.getElementById('editEvDatePicker').value = parsed.dateVal;
+      document.getElementById('editEvTimePicker').value = parsed.timeVal;
+      document.getElementById('editEvDesc').value = ev.description;
+      document.getElementById('editEvStatus').value = String(ev.isActive);
+
+      const container = document.getElementById('editTiersContainer');
+      container.innerHTML = '';
+      ev.tiers.forEach(t => addTierRow('editTiersContainer', t));
+
+      const modal = document.getElementById('editModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEditModal() {
+      const modal = document.getElementById('editModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // Simpan Perubahan Edit Event
+    document.getElementById('editEventForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('editEvId').value;
+      const tiers = [];
+      document.querySelectorAll('#editTiersContainer .tier-row').forEach(row => {
+        tiers.push({
+          name: row.querySelector('.tier-name').value,
+          price: parseRupiah(row.querySelector('.tier-price').value),
+          quota: Number(row.querySelector('.tier-quota').value)
+        });
+      });
+
+      const formattedDate = formatIndonesianSchedule(
+        document.getElementById('editEvDatePicker').value,
+        document.getElementById('editEvTimePicker').value
+      );
+
+      setLoading(true, 'Menyimpan perubahan...');
+      try {
+        const res = await fetch(`${API_URL}/eo/events/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({
+            title: document.getElementById('editEvTitle').value,
+            venue: document.getElementById('editEvVenue').value,
+            eventDate: formattedDate,
+            description: document.getElementById('editEvDesc').value,
+            isActive: document.getElementById('editEvStatus').value === 'true',
+            tiers
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showNotif('success', 'Perubahan Disimpan', data.message);
+          closeEditModal();
+          loadDashboard();
+        } else {
+          showNotif('error', 'Gagal Menyimpan', data.message);
+        }
+      } catch (err) {
+        showNotif('error', 'Koneksi Terputus', 'Gagal terhubung ke server.');
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    // Hapus Event
+    async function deleteEvent(id, title) {
+      const confirmResult = await Swal.fire({
+        title: 'Hapus Event Ini?',
+        text: `Event "${title}" akan dihapus secara permanen.`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Ya, Hapus!',
+        cancelButtonText: 'Batal',
+        customClass: { popup: 'rounded-2xl' }
+      });
+
+      if (!confirmResult.isConfirmed) return;
+
+      setLoading(true, 'Menghapus event...');
+      try {
+        const res = await fetch(`${API_URL}/eo/events/${id}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showNotif('success', 'Event Dihapus', data.message);
+          loadDashboard();
+        } else {
+          showNotif('error', 'Gagal Menghapus', data.message);
+        }
+      } catch (err) {
+        showNotif('error', 'Koneksi Terputus', 'Gagal terhubung ke server.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // Hapus Transaksi
+    async function deleteOrder(orderId, fullName, status) {
+      const warningText = status === 'PAID'
+        ? `Transaksi ${orderId} atas nama "${fullName}" sudah berstatus PAID. Menghapusnya juga akan membatalkan tiket/barcode dan mengurangi total pendapatan.`
+        : `Transaksi pending ${orderId} atas nama "${fullName}" akan dihapus permanen.`;
+
+      const confirmResult = await Swal.fire({
+        title: 'Hapus Transaksi Ini?',
+        text: warningText,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#e11d48',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Ya, Hapus Transaksi!',
+        cancelButtonText: 'Batal',
+        customClass: { popup: 'rounded-2xl' }
+      });
+
+      if (!confirmResult.isConfirmed) return;
+
+      setLoading(true, 'Menghapus transaksi...');
+      try {
+        const res = await fetch(`${API_URL}/eo/orders/${orderId}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          let errMsg = `Error ${res.status}: Route tidak ditemukan / gagal.`;
+          try { errMsg = JSON.parse(errText).message; } catch (e) {}
+          return showNotif('error', 'Gagal Menghapus', errMsg);
+        }
+
+        const data = await res.json();
+        showNotif('success', 'Transaksi Dihapus', data.message);
+        loadDashboard();
+      } catch (err) {
+        showNotif('error', 'Koneksi Terputus', 'Server backend tidak merespons.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // ACC Manual Transaksi (Hanya bisa dijalankan setelah EO melihat bukti transfer)
+    async function approveOrder(orderId, fullName) {
+      if (!viewedProofOrders.has(orderId)) {
+        return showNotif('warning', 'Lihat Bukti Terlebih Dahulu', 'Silakan klik tombol "Lihat Bukti" untuk memeriksa bukti transfer sebelum melakukan ACC Manual.');
+      }
+
+      const confirmResult = await Swal.fire({
+        title: 'ACC Transaksi Ini?',
+        text: `Pastikan bukti transfer atas nama "${fullName}" (${orderId}) sudah terbaca jelas dan dana masuk ke rekening.`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#059669',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Ya, ACC & Terbitkan Tiket!',
+        cancelButtonText: 'Batal',
+        customClass: { popup: 'rounded-2xl' }
+      });
+
+      if (!confirmResult.isConfirmed) return;
+
+      setLoading(true, 'Menyetujui transaksi & membuat barcode...');
+      try {
+        const res = await fetch(`${API_URL}/eo/orders/${orderId}/approve`, {
+          method: 'PUT',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          let errMsg = `Error ${res.status}: Gagal memproses ACC.`;
+          try { errMsg = JSON.parse(errText).message; } catch (e) {}
+          return showNotif('error', 'Gagal ACC', errMsg);
+        }
+
+        const data = await res.json();
+        showNotif('success', 'Transaksi Di-ACC', data.message);
+        loadDashboard();
+      } catch (err) {
+        showNotif('error', 'Koneksi Terputus', 'Server backend tidak merespons.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // Withdraw
+    document.getElementById('withdrawForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      setLoading(true, 'Memproses pengajuan penarikan...');
+      try {
+        const res = await fetch(`${API_URL}/eo/withdraw`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({
+            amount: parseRupiah(document.getElementById('wdAmount').value),
+            bankName: document.getElementById('wdBank').value,
+            accountNumber: document.getElementById('wdAccNum').value,
+            accountHolder: document.getElementById('wdAccName').value
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showNotif('success', 'Penarikan Diajukan', data.message);
+          e.target.reset();
+          loadDashboard();
+        } else {
+          showNotif('error', 'Penarikan Gagal', data.message);
+        }
+      } catch (err) {
+        showNotif('error', 'Koneksi Terputus', 'Gagal terhubung ke server.');
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    // Ubah Password EO
+    document.getElementById('changePasswordForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const currentPassword = document.getElementById('currentPassword').value;
+      const newPassword = document.getElementById('newPassword').value;
+      const confirmNewPassword = document.getElementById('confirmNewPassword').value;
+
+      if (newPassword !== confirmNewPassword) {
+        return showNotif('warning', 'Password Tidak Cocok', 'Konfirmasi password baru harus sama.');
+      }
+
+      const btn = document.getElementById('btnChangePwd');
+      btn.disabled = true;
+      btn.innerText = 'Menyimpan...';
+
+      try {
+        const res = await fetch(`${API_URL}/eo/change-password`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({ currentPassword, newPassword })
+        });
+        const data = await res.json();
+
+        if (res.ok) {
+          showNotif('success', 'Password Diperbarui', data.message);
+          e.target.reset();
+        } else {
+          showNotif('error', 'Gagal Ubah Password', data.message);
+        }
+      } catch (err) {
+        showNotif('error', 'Koneksi Terputus', 'Gagal terhubung ke server.');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Simpan Password Baru';
+      }
+    });
+
+    // Gate Scanner
+    let scannerStarted = false;
+    let isScanning = false;
+
+    function startScanner() {
+      if (scannerStarted) return;
+      scannerStarted = true;
+
+      const scanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 });
+      scanner.render(async (decodedText) => {
+        if (isScanning) return;
+        isScanning = true;
+
+        const resBox = document.getElementById('scanResult');
+        resBox.innerHTML = `<div class="p-4 rounded-xl bg-slate-100 text-slate-600 font-medium animate-pulse">Memverifikasi tiket...</div>`;
+
+        const res = await fetch(`${API_URL}/eo/gate/scan`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({ ticketCode: decodedText })
+        });
+        const data = await res.json();
+
+        if (data.valid) {
+          showNotif('success', 'Akses Diterima', `${data.holderName} (${data.tierName})`);
+          resBox.innerHTML = `<div class="p-5 rounded-xl bg-emerald-100 border-2 border-emerald-500 text-emerald-900 font-bold">✅ ${data.message}<br><span class="text-base">${data.holderName}</span> (${data.tierName})</div>`;
+        } else {
+          showNotif('error', 'Tiket Ditolak', data.message);
+          resBox.innerHTML = `<div class="p-5 rounded-xl bg-rose-100 border-2 border-rose-500 text-rose-900 font-bold">❌ ${data.message}</div>`;
+        }
+
+        setTimeout(() => { isScanning = false; }, 2500);
+      });
+    }
+
+    function logout() {
+      localStorage.removeItem('eo_token');
+      localStorage.removeItem('eo_active_tab');
+      window.location.href = 'eo-login.html';
+    }
+
+    restoreLastTab();
+    loadDashboard();
+  </script>
+</body>
+</html>

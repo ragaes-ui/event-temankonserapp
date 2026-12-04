@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gate Scanner Venue</title>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 480px; margin: 20px auto; padding: 16px; text-align: center; }
+    #reader { width: 100%; border-radius: 12px; overflow: hidden; }
+    #result { margin-top: 20px; padding: 20px; border-radius: 12px; font-weight: bold; display: none; }
+    .valid { background: #dcfce7; color: #166534; border: 2px solid #22c55e; }
+    .invalid { background: #fee2e2; color: #991b1b; border: 2px solid #ef4444; }
+  </style>
+</head>
+<body>
+  <h2>Scanner Pintu Masuk</h2>
+  <div id="reader"></div>
+  <div id="result"></div>
+
+  <script>
+    const API_URL = 'http://localhost:5000/api';
+    let isProcessing = false;
+
+    async function onScanSuccess(decodedText) {
+      if (isProcessing) return;
+      isProcessing = true;
+
+      const resultBox = document.getElementById('result');
+      resultBox.style.display = 'block';
+      resultBox.className = '';
+      resultBox.innerText = 'Mengecek tiket...';
+
+      try {
+        const res = await fetch(`${API_URL}/gate/scan`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ticketCode: decodedText })
+        });
+        const data = await res.json();
+
+        if (data.valid) {
+          resultBox.className = 'valid';
+          resultBox.innerHTML = `✅ ${data.message}<br><br>Nama: ${data.holderName}<br>Kategori: ${data.ticketType}`;
+        } else {
+          resultBox.className = 'invalid';
+          resultBox.innerHTML = `❌ ${data.message}`;
+        }
+      } catch (err) {
+        resultBox.className = 'invalid';
+        resultBox.innerText = '❌ Gagal terhubung ke server';
+      }
+
+      // Jeda 2.5 detik sebelum siap scan pengunjung berikutnya
+      setTimeout(() => { isProcessing = false; }, 2500);
+    }
+
+    const html5QrcodeScanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 });
+    html5QrcodeScanner.render(onScanSuccess);
+  </script>
+</body>
+</html>

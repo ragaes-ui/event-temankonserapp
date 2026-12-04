@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Checkout & Konfirmasi Transfer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>body { font-family: 'Plus Jakarta Sans', sans-serif; }</style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen py-10 px-4">
+
+  <div class="max-w-lg mx-auto bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
+    <div class="bg-slate-900 text-white p-6 text-center">
+      <div class="text-xs font-bold uppercase tracking-widest text-indigo-400">Instruksi Pembayaran</div>
+      <h1 class="text-xl font-extrabold mt-1">Selesaikan Transfer Tiket</h1>
+      <p id="orderIdBadge" class="text-xs font-mono text-slate-400 mt-1"></p>
+    </div>
+
+    <div class="p-6 md:p-8 space-y-6">
+      <!-- Ringkasan Nominal -->
+      <div class="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 text-center">
+        <div class="text-xs font-bold uppercase text-indigo-600">Total yang Harus Ditransfer</div>
+        <div id="totalAmount" class="text-3xl font-extrabold text-slate-900 mt-1">Rp 0</div>
+        <div id="orderSummary" class="text-xs text-slate-600 mt-2"></div>
+      </div>
+
+      <!-- Informasi Rekening Tujuan -->
+      <div class="border border-slate-200 rounded-2xl p-5 bg-slate-50">
+        <div class="text-xs font-bold uppercase text-slate-400 mb-2">Transfer ke Rekening Resmi</div>
+        <div class="flex justify-between items-center">
+          <div>
+            <div id="bankName" class="text-sm font-bold text-indigo-600">BANK</div>
+            <div id="accNumber" class="text-2xl font-mono font-extrabold text-slate-900 tracking-wider my-0.5">-</div>
+            <div id="accHolder" class="text-xs font-semibold text-slate-600">a.n -</div>
+          </div>
+          <button type="button" onclick="copyRekening()" id="btnCopy"
+            class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition">
+            Salin No. Rek
+          </button>
+        </div>
+      </div>
+
+      <!-- Form Upload Bukti Transfer (Wajib) -->
+      <form id="confirmForm" class="space-y-4">
+        <div>
+          <label class="block text-sm font-bold text-slate-800 mb-1.5">
+            Upload Bukti Pembayaran <span class="text-rose-500">*</span>
+          </label>
+          <p class="text-xs text-slate-500 mb-3">Unggah screenshot m-Banking atau foto struk ATM sebelum konfirmasi.</p>
+          
+          <label class="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-slate-300 rounded-2xl cursor-pointer bg-slate-50 hover:bg-slate-100 transition overflow-hidden relative">
+            <div id="uploadPlaceholder" class="flex flex-col items-center justify-center pt-5 pb-6 text-center px-4">
+              <svg class="w-8 h-8 mb-2 text-indigo-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              <p class="text-xs font-semibold text-slate-700">Klik untuk pilih foto bukti transfer</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">JPG, PNG, WEBP (Maks. 2MB • Otomatis terhapus setelah 30 hari)</p>
+            </div>
+            <img id="previewImg" class="hidden w-full h-full object-cover" alt="Preview Bukti">
+            <input type="file" id="proofFile" accept="image/*" required class="hidden" onchange="previewUpload(this)">
+          </label>
+        </div>
+
+        <button type="submit" id="btnConfirm"
+          class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-600/20 transition text-sm">
+          Saya Sudah Melakukan Transfer
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+  ? 'http://localhost:5000/api'
+  : 'https://eventtemankonser.vercel.app/api'; // Ganti setelah backend online
+    const urlParams = new URLSearchParams(window.location.search);
+    const orderId = urlParams.get('order_id') || localStorage.getItem('active_order_id');
+    let rawRekening = '';
+
+    async function loadOrderDetail() {
+      if (!orderId) return alert('Order ID tidak ditemukan!');
+
+      try {
+        const res = await fetch(`${API_URL}/public/order/${orderId}`);
+        const data = await res.json();
+
+        if (!res.ok) return alert(data.message);
+
+        // Jika sudah dibayar atau sedang menunggu verifikasi manual EO, langsung arahkan ke halaman tiket
+        if (data.order.status === 'PAID' || data.order.status === 'PENDING_REVIEW') {
+          localStorage.setItem('active_order_id', orderId);
+          window.location.href = `ticket.html?order_id=${orderId}`;
+          return;
+        }
+
+        document.getElementById('orderIdBadge').innerText = `Order ID: ${data.order.orderId}`;
+        document.getElementById('totalAmount').innerText = `Rp ${Number(data.order.grossAmount).toLocaleString('id-ID')}`;
+        document.getElementById('orderSummary').innerText = `${data.order.eventTitle} • ${data.order.tierName} (x${data.order.qty}) • ${data.order.fullName}`;
+
+        document.getElementById('bankName').innerText = `BANK ${data.bankInfo.bankName}`;
+        document.getElementById('accNumber').innerText = data.bankInfo.accountNumber;
+        document.getElementById('accHolder').innerText = `a.n ${data.bankInfo.accountHolder}`;
+        rawRekening = data.bankInfo.accountNumber;
+      } catch (err) {
+        alert('Gagal memuat detail pesanan. Periksa koneksi ke server.');
+      }
+    }
+
+    function copyRekening() {
+      navigator.clipboard.writeText(rawRekening);
+      const btn = document.getElementById('btnCopy');
+      btn.innerText = 'Tersalin!';
+      setTimeout(() => { btn.innerText = 'Salin No. Rek'; }, 2000);
+    }
+
+    function previewUpload(input) {
+      if (input.files && input.files[0]) {
+        const file = input.files[0];
+        const maxSize = 2 * 1024 * 1024; // 2MB
+
+        if (file.size > maxSize) {
+          alert('Ukuran gambar terlalu besar! Maksimal 2MB. Silakan pilih file lain atau kompres terlebih dahulu.');
+          input.value = '';
+          document.getElementById('uploadPlaceholder').classList.remove('hidden');
+          document.getElementById('previewImg').classList.add('hidden');
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          document.getElementById('uploadPlaceholder').classList.add('hidden');
+          const img = document.getElementById('previewImg');
+          img.src = e.target.result;
+          img.classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+
+    document.getElementById('confirmForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fileInput = document.getElementById('proofFile');
+      if (!fileInput.files.length) {
+        return alert('Wajib mengunggah bukti pembayaran terlebih dahulu!');
+      }
+
+      const btn = document.getElementById('btnConfirm');
+      btn.disabled = true;
+      btn.innerText = 'Mengirim Bukti Pembayaran...';
+
+      const formData = new FormData();
+      formData.append('proof', fileInput.files[0]);
+
+      try {
+        const res = await fetch(`${API_URL}/public/confirm-transfer/${orderId}`, {
+          method: 'POST',
+          body: formData
+        });
+        const data = await res.json();
+
+        if (!res.ok) throw new Error(data.message);
+
+        localStorage.setItem('active_order_id', orderId);
+        // Arahkan ke halaman status tiket (menunggu ACC EO)
+        window.location.href = `ticket.html?order_id=${orderId}`;
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+        btn.innerText = 'Saya Sudah Melakukan Transfer';
+      }
+    });
+
+    loadOrderDetail();
+  </script>
+</body>
+</html>
