@@ -10,7 +10,7 @@ const Order = require('../models/Order');
 const Ticket = require('../models/Ticket');
 const verifyReceiptOCR = require('../utils/verifyReceiptOCR');
 
-// Inisialisasi Supabase Client di bagian atas sebelum dipakai route
+// Helper Supabase Client (lazy-init agar aman saat cold start)
 function getSupabase() {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
     throw new Error('Konfigurasi SUPABASE_URL / SUPABASE_SERVICE_KEY belum diatur di environment.');
@@ -92,7 +92,7 @@ router.get('/order/:orderId', async (req, res) => {
   }
 });
 
-// 4. VALIDASI OCR -> UPLOAD BUKTI TRANSFER KE SUPABASE -> PAID / PENDING_REVIEW
+// 4. UPLOAD BUKTI TRANSFER KE SUPABASE -> VALIDASI OCR -> PAID / PENDING_REVIEW
 router.post('/confirm-transfer/:orderId', (req, res, next) => {
   upload.single('proof')(req, res, (err) => {
     if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
@@ -112,10 +112,8 @@ router.post('/confirm-transfer/:orderId', (req, res, next) => {
       return res.status(400).json({ message: 'Wajib mengunggah foto/screenshot bukti transfer!' });
     }
 
-    // STEP A: Validasi bukti transfer dengan OCR
-    const ocrCheck = await verifyReceiptOCR(req.file.buffer, order.grossAmount);
-
-    // STEP B: Upload file ke Supabase Storage (baik lolos OCR maupun butuh review manual)
+    // STEP A: Upload file ke Supabase Storage terlebih dahulu
+    const supabase = getSupabase();
     const fileExt = req.file.originalname.split('.').pop();
     const fileName = `${order.orderId}-${Date.now()}.${fileExt}`;
 
@@ -135,7 +133,10 @@ router.post('/confirm-transfer/:orderId', (req, res, next) => {
       .from(process.env.SUPABASE_BUCKET)
       .getPublicUrl(fileName);
 
-    // STEP C1: Jika OCR tidak 100% cocok -> Masuk antrean PENDING_REVIEW (ACC Manual EO)
+    // STEP B: Validasi bukti transfer dengan OCR (batas maksimal 4.5 detik)
+    const ocrCheck = await verifyReceiptOCR(req.file.buffer, order.grossAmount);
+
+    // STEP C1: Jika OCR tidak 100% cocok / timeout -> Masuk antrean PENDING_REVIEW (ACC Manual EO)
     if (!ocrCheck.isValid) {
       order.status = 'PENDING_REVIEW';
       order.paymentProofUrl = publicUrlData.publicUrl;
@@ -182,11 +183,10 @@ router.post('/confirm-transfer/:orderId', (req, res, next) => {
     });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: 'Terjadi kesalahan saat konfirmasi transfer' });
+    res.status(500).json({ message: 'Terjadi kesalahan saat konfirmasi transfer', error: err.message });
   }
 });
 
-// 5. AMBIL E-TICKET & BARCODE PEMBELI
 // 5. AMBIL E-TICKET & BARCODE PEMBELI
 router.get('/tickets/:orderId', async (req, res) => {
   try {

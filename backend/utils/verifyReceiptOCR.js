@@ -62,41 +62,34 @@ function checkReceiptText(rawText, expectedAmount) {
 }
 
 async function verifyReceiptOCR(imageBuffer, expectedAmount) {
-  try {
-    // Lazy-load modul berat agar tidak memicu crash saat cold start di Vercel
-    const Tesseract = require('tesseract.js');
-    const JimpModule = require('jimp');
-    const Jimp = JimpModule.Jimp || JimpModule;
-
-    // Pass 1: Scan seluruh gambar
-    const res1 = await Tesseract.recognize(imageBuffer, 'eng', { cachePath: '/tmp' });
-    let combinedText = res1.data.text;
-    let result = checkReceiptText(combinedText, expectedAmount);
-
-    // Pass 2: Baca 1 pita horizontal nominal dengan PSM 7 + cachePath /tmp
-    if (!result.details.isAmountMatch) {
-      const lineBuffer = await cropSingleAmountLine(imageBuffer, Jimp);
-      const res2 = await Tesseract.recognize(lineBuffer, 'eng', {
-        cachePath: '/tmp',
-        tessedit_pageseg_mode: '7',
+  const timeoutPromise = new Promise((resolve) =>
+    setTimeout(() => {
+      console.warn('OCR melebihi batas waktu 4.5 detik, dialihkan ke PENDING_REVIEW');
+      resolve({
+        isValid: false,
+        details: { isAmountMatch: false, isAccountMatch: false, isHolderMatch: false }
       });
-      console.log('Baris Nominal Terbaca:', JSON.stringify(res2.data.text.trim()));
-      combinedText += `\n${res2.data.text}`;
-      result = checkReceiptText(combinedText, expectedAmount);
+    }, 4500)
+  );
+
+  const ocrTask = (async () => {
+    try {
+      const Tesseract = require('tesseract.js');
+      const res1 = await Tesseract.recognize(imageBuffer, 'eng', {
+        cachePath: '/tmp',
+        logger: () => {}
+      });
+      return checkReceiptText(res1.data.text, expectedAmount);
+    } catch (err) {
+      console.error('OCR Serverless Fallback:', err.message);
+      return {
+        isValid: false,
+        details: { isAmountMatch: false, isAccountMatch: false, isHolderMatch: false }
+      };
     }
+  })();
 
-    console.log('--- HASIL BACAAN OCR ---');
-    console.log('Status:', result.details);
-
-    return result;
-  } catch (err) {
-    // Jika OCR error/timeout di serverless, alihkan ke ACC manual EO tanpa menjatuhkan server
-    console.error('OCR Serverless Fallback:', err.message);
-    return {
-      isValid: false,
-      details: { isAmountMatch: false, isAccountMatch: false, isHolderMatch: false }
-    };
-  }
+  return Promise.race([ocrTask, timeoutPromise]);
 }
 
 module.exports = verifyReceiptOCR;
