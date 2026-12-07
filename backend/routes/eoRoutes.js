@@ -11,6 +11,7 @@ const Order = require('../models/Order');
 const Ticket = require('../models/Ticket');
 const Payout = require('../models/Payout');
 const { createClient } = require('@supabase/supabase-js');
+const sendTicketEmail = require('../utils/sendTicketEmail');
 function getSupabase() {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
     throw new Error('Konfigurasi SUPABASE_URL / SUPABASE_SERVICE_KEY belum diatur di environment.');
@@ -53,13 +54,19 @@ router.put('/orders/:orderId/approve', authEO, async (req, res) => {
       await Ticket.insertMany(ticketsToCreate);
     }
 
+const finalTickets = await Ticket.find({ orderId: order.orderId });
+    try {
+      await sendTicketEmail(order, finalTickets);
+    } catch (emailErr) {
+      console.error('Gagal mengirim email tiket setelah ACC manual:', emailErr.message);
+    }
+
     res.json({ message: `Transaksi ${order.orderId} berhasil di-ACC! Barcode tiket telah diterbitkan.` });
   } catch (err) {
     console.error('Approve Order Error:', err);
     res.status(500).json({ message: 'Gagal menyetujui transaksi secara manual.', error: err.message });
   }
 });
-
 // HAPUS TRANSAKSI & BUKTI TRANSFER DI SUPABASE
 // HAPUS TRANSAKSI & BUKTI TRANSFER DI SUPABASE
 router.delete('/orders/:orderId', authEO, async (req, res) => {

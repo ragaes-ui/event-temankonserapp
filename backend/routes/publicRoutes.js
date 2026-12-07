@@ -9,6 +9,7 @@ const Event = require('../models/Event');
 const Order = require('../models/Order');
 const Ticket = require('../models/Ticket');
 const verifyReceiptOCR = require('../utils/verifyReceiptOCR');
+const sendTicketEmail = require('../utils/sendTicketEmail');
 
 // Helper Supabase Client (lazy-init agar aman saat cold start)
 function getSupabase() {
@@ -174,8 +175,13 @@ router.post('/confirm-transfer/:orderId', (req, res, next) => {
         });
       }
       await Ticket.insertMany(ticketsToCreate);
+    
+    try {
+        await sendTicketEmail(order, ticketsToCreate);
+      } catch (emailErr) {
+        console.error('Gagal mengirim email tiket otomatis:', emailErr.message);
+      }
     }
-
     res.json({
       status: 'PAID',
       message: 'Konfirmasi transfer berhasil! Barcode tiket siap digunakan.',
